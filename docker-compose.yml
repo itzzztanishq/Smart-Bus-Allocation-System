@@ -1,0 +1,59 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-pmpml}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-pmpml_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-pmpml_dss}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pmpml_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-pmpml} -d ${POSTGRES_DB:-pmpml_dss}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.backend
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      APP_ENV: production
+      PORT: 8000
+      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-pmpml}:${POSTGRES_PASSWORD:-pmpml_dev_password}@postgres:5432/${POSTGRES_DB:-pmpml_dss}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-replace-with-strong-random-secret-in-env}
+      CORS_ALLOW_ORIGINS: ${CORS_ALLOW_ORIGINS:-http://localhost:8501}
+      RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-120}
+      DEFAULT_ADMIN_PASSWORD: ${DEFAULT_ADMIN_PASSWORD:-change-me-admin}
+      DEFAULT_DISPATCHER_PASSWORD: ${DEFAULT_DISPATCHER_PASSWORD:-change-me-dispatcher}
+      DEFAULT_PLANNER_PASSWORD: ${DEFAULT_PLANNER_PASSWORD:-change-me-planner}
+      DEFAULT_DEPOT_MANAGER_PASSWORD: ${DEFAULT_DEPOT_MANAGER_PASSWORD:-change-me-depot}
+      DEFAULT_VIEWER_PASSWORD: ${DEFAULT_VIEWER_PASSWORD:-change-me-viewer}
+      LLM_PROVIDER: ${LLM_PROVIDER:-none}
+      LLM_MODEL: ${LLM_MODEL:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_TEMPERATURE: ${LLM_TEMPERATURE:-0.2}
+      STARTUP_DEMO_DAYS: ${STARTUP_DEMO_DAYS:-7}
+    ports:
+      - "8000:8000"
+
+  dashboard:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.dashboard
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      BACKEND_URL: http://backend:8000
+      PORT: 8501
+    ports:
+      - "8501:8501"
+
+volumes:
+  pmpml_pg_data:
